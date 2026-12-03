@@ -1,0 +1,59 @@
+# Deploys this Drafter app to GitHub Pages (based on drafter-edu/drafter-deployment-template-v1).
+name: Deploy main branch as website
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Build Drafter site
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARGS=()
+          shopt -s nullglob
+          for path in *; do
+            case "$path" in
+              main.py|requirements.txt|_site|__pycache__) continue ;;
+            esac
+            ARGS+=(--additional-paths "$path")
+          done
+          uvx --python 3.12 --from "drafter>=2,<3" \
+            drafter main.py --compile --output-directory _site --production "${ARGS[@]}"
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
